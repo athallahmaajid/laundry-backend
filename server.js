@@ -3,6 +3,8 @@ const express = require('express');
 const cors = require('cors');
 
 const tambahRoutes = require('./routes/tambah');
+const authRoutes = require('./routes/auth');
+const requireAuth = require('./middleware/auth');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -14,7 +16,12 @@ app.get('/', (req, res) => {
   res.json({ status: 'OK', message: 'Backend Laundry Bersih Studio berjalan' });
 });
 
-app.use('/api', tambahRoutes);
+// Auth terbuka: register, login, refresh.
+app.use('/api/auth', authRoutes);
+
+// Route bisnis dilindungi token: kirim header `Authorization: Bearer <access_token>`.
+// Untuk menonaktifkan sementara saat testing tanpa token, ganti `requireAuth` jadi `(req, res, next) => next()`.
+app.use('/api', requireAuth, tambahRoutes);
 
 app.listen(PORT, () => {
   console.log(`Server berjalan di http://localhost:${PORT}`);
