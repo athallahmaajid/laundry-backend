@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const supabase = require('../config/supabase');
+const { createAuthClient } = require('../config/authClient');
 const requireAuth = require('../middleware/auth');
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -56,7 +57,8 @@ router.post('/register', async (req, res) => {
       return res.status(400).json({ message: 'Nama maksimal 80 karakter.' });
     }
 
-    const { data, error } = await supabase.auth.signUp({
+    const authClient = createAuthClient();
+    const { data, error } = await authClient.auth.signUp({
       email,
       password,
       options: name ? { data: { name } } : undefined,
@@ -97,7 +99,8 @@ router.post('/login', async (req, res) => {
     const invalid = validateCredentials(email, password);
     if (invalid) return res.status(400).json({ message: invalid });
 
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    const authClient = createAuthClient();
+    const { data, error } = await authClient.auth.signInWithPassword({ email, password });
 
     if (error) {
       const status = /email not confirmed/i.test(error.message) ? 403 : 401;
@@ -127,7 +130,8 @@ router.post('/refresh', async (req, res) => {
       return res.status(400).json({ message: 'refresh_token wajib diisi.' });
     }
 
-    const { data, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken });
+    const authClient = createAuthClient();
+    const { data, error } = await authClient.auth.refreshSession({ refresh_token: refreshToken });
 
     if (error || !data.session) {
       return res.status(401).json({ message: 'Refresh token tidak valid atau sudah kedaluwarsa.' });

@@ -1,14 +1,21 @@
 const express = require('express');
 const router = express.Router();
 const supabase = require('../config/supabase');
+const {
+  SERVICE_RATES,
+  calculateTotal,
+  serializeOrder,
+  serializeExpense,
+  isMissingTableError,
+  DATABASE_NOT_READY_MESSAGE,
+} = require('../utils/orders');
 
-const SERVICE_RATES = {
-  'damp-wash': { label: 'Cuci lembab', rate: 10000, packageWeight: 7 },
-  'dry-wash': { label: 'Cuci kering', rate: 20000, packageWeight: 7 },
-  'dry-fold': { label: 'Cuci kering + lipat', rate: 24000, packageWeight: 7 },
-  ironing: { label: 'Setrika', rate: 4500 },
-  complete: { label: 'Komplit', rate: 5500 },
-};
+function sendDatabaseError(res, error, fallbackMessage) {
+  if (isMissingTableError(error)) {
+    return res.status(503).json({ message: DATABASE_NOT_READY_MESSAGE });
+  }
+  return res.status(400).json({ message: error.message || fallbackMessage });
+}
 
 // POST /api/orders -> Tambah pesanan laundry
 router.post('/orders', async (req, res) => {
@@ -36,12 +43,7 @@ router.post('/orders', async (req, res) => {
       return res.status(400).json({ message: 'Jenis jasa tidak valid.' });
     }
 
-    const total = Math.round(
-      service.packageWeight
-        ? (parsedWeight * service.rate) / service.packageWeight
-        : parsedWeight * service.rate
-    );
-
+    const total = calculateTotal(service, parsedWeight);
     const orderCode = `BL-${Date.now().toString().slice(-7)}`;
 
     const { data, error } = await supabase
@@ -62,23 +64,12 @@ router.post('/orders', async (req, res) => {
       .single();
 
     if (error) {
-      return res.status(400).json({ message: error.message });
+      return sendDatabaseError(res, error, 'Gagal menyimpan pesanan.');
     }
 
     return res.status(201).json({
       message: `Pesanan ${data.order_code} berhasil disimpan.`,
-      data: {
-        id: data.order_code,
-        name: data.customer_name,
-        method: data.method,
-        address: data.address || '',
-        weight: Number(data.weight),
-        service,
-        total: data.total,
-        collected: data.collected,
-        collectedAt: data.collected_at,
-        createdAt: data.created_at,
-      },
+      data: serializeOrder(data),
     });
   } catch (err) {
     console.error('Error tambah pesanan:', err);
@@ -118,18 +109,12 @@ router.post('/expenses', async (req, res) => {
       .single();
 
     if (error) {
-      return res.status(400).json({ message: error.message });
+      return sendDatabaseError(res, error, 'Gagal menyimpan pengeluaran.');
     }
 
     return res.status(201).json({
       message: 'Pengeluaran berhasil dicatat.',
-      data: {
-        id: data.expense_code,
-        name: data.name,
-        amount: data.amount,
-        note: data.note || '',
-        createdAt: data.created_at,
-      },
+      data: serializeExpense(data),
     });
   } catch (err) {
     console.error('Error tambah pengeluaran:', err);

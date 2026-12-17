@@ -1,4 +1,4 @@
-const supabase = require('../config/supabase');
+const { createAuthClient } = require('../config/authClient');
 
 const BEARER_PATTERN = /^Bearer\s+(.+)$/i;
 
@@ -20,7 +20,8 @@ async function requireAuth(req, res, next) {
   const token = match[1].trim();
 
   try {
-    const { data, error } = await supabase.auth.getUser(token);
+    const authClient = createAuthClient();
+    const { data, error } = await authClient.auth.getUser(token);
 
     if (error || !data?.user) {
       return res.status(401).json({ message: 'Token tidak valid atau sudah kedaluwarsa.' });
